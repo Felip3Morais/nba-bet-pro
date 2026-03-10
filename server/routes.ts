@@ -52,10 +52,15 @@ export async function registerRoutes(
 
       // Collect all stats from all record items
       const allStats = new Map<string, any>();
+      const categoryLabels: { [key: string]: string } = {
+        "0": "Overall",
+        "1": "Home",
+        "2": "Away",
+      };
       
       if (team.record?.items) {
-        team.record.items.forEach((item: any) => {
-          const label = item.summary || item.type?.name || "Unknown";
+        team.record.items.forEach((item: any, index: number) => {
+          const label = categoryLabels[String(index)] || item.summary || item.type?.name || "Unknown";
           item.stats?.forEach((s: any) => {
             const key = `${s.name}_${label}`;
             allStats.set(key, {
@@ -82,8 +87,13 @@ export async function registerRoutes(
           }
         }
 
+        // Include category in the display name for clarity
+        const displayName = s.category && s.category !== "Unknown" 
+          ? `${s.name} (${s.category})`
+          : s.name;
+
         return {
-          name: s.name,
+          name: displayName,
           category: s.category,
           value: s.value,
           displayValue: formattedValue,

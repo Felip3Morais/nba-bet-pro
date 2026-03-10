@@ -99,7 +99,7 @@ export function TeamCard({ team, index }: TeamCardProps) {
 
                 return (
                   <div 
-                    key={stat.name} 
+                    key={`${stat.name}-${stat.category || i}`} 
                     className="flex flex-col p-3 rounded-xl bg-black/40 border border-white/5"
                   >
                     <div className="flex items-center gap-1.5 text-muted-foreground mb-1">
