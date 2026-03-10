@@ -1,14 +1,26 @@
-import { drizzle } from "drizzle-orm/node-postgres";
-import pg from "pg";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import Database from "better-sqlite3";
 import * as schema from "@shared/schema";
+import { sql } from "drizzle-orm";
 
-const { Pool } = pg;
+const sqlite = new Database("./data/app.db");
+sqlite.pragma("journal_mode = WAL");
 
-if (!process.env.DATABASE_URL) {
-  throw new Error(
-    "DATABASE_URL must be set. Did you forget to provision a database?",
+export const db = drizzle(sqlite, { schema });
+
+// Initialize schema if needed
+try {
+  db.run(
+    sql`
+    CREATE TABLE IF NOT EXISTS selected_teams (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      team_id INTEGER NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      logo TEXT NOT NULL,
+      color TEXT NOT NULL
+    )
+  `
   );
+} catch (e) {
+  // Table might already exist
 }
-
-export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-export const db = drizzle(pool, { schema });
