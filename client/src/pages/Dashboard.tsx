@@ -4,6 +4,58 @@ import { motion } from "framer-motion";
 import { TeamSearch } from "../components/TeamSearch";
 import { TeamCard } from "../components/TeamCard";
 import { useDashboardTeams } from "../hooks/use-dashboard";
+import { TrendingUp, TrendingDown } from "lucide-react";
+
+export function TeamCard({ team, index }: { team: any, index: number }) {
+  // Função auxiliar para formatar com 3 casas decimais
+  const formatVal = (val: number) => val.toFixed(3);
+
+  return (
+    <motion.div 
+      // ... suas props de animação mantidas
+      className="glass-panel rounded-3xl p-6 border border-white/10 bg-white/5"
+    >
+      {/* Nome e Logo do Time - Mantido */}
+      <div className="flex items-center mb-6">
+        <img src={team.logo} alt={team.name} className="w-12 h-12 mr-4" />
+        <h3 className="text-xl font-bold text-white">{team.name}</h3>
+      </div>
+
+      {/* Grid de Jogadores Principais (Nova Lógica Bayesiana) */}
+      <div className="space-y-4">
+        {team.corePlayers?.map((player: any) => {
+          const isOverperforming = player.metrics.points.variance > 0;
+
+          return (
+            <div key={player.id} className="p-3 rounded-2xl bg-white/5 border border-white/5">
+              <div className="flex justify-between items-center mb-1">
+                <span className="text-sm font-medium text-white/70">{player.name}</span>
+                <span className="text-[10px] uppercase px-2 py-0.5 rounded-full bg-primary/20 text-primary">
+                  {player.position}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-end">
+                <div>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Bayesian PPG</p>
+                  <p className="text-lg font-mono font-bold text-white">
+                    {formatVal(player.metrics.points.bayesianValue)}
+                  </p>
+                </div>
+
+                {/* Indicador de Variância (O "Filtro" visual) */}
+                <div className={`flex items-center text-xs font-medium ${isOverperforming ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {isOverperforming ? <TrendingUp className="w-3 h-3 mr-1" /> : <TrendingDown className="w-3 h-3 mr-1" />}
+                  {formatVal(Math.abs(player.metrics.points.variance))}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </motion.div>
+  );
+}
 
 export default function Dashboard() {
   const { data: teams, isLoading, error } = useDashboardTeams();

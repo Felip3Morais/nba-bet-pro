@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
+import { calculateBayesianEstimate } from "./server/analytics";
 import { api } from "@shared/routes";
 import { z } from "zod";
 
@@ -9,44 +10,77 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   // NBA Teams integration
-  app.get(api.nbaTeams.list.path, async (req, res) => {
+  app.get('/api/teams/:id/advanced-dashboard', async (req, res) => {
     try {
-      const response = await fetch('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams?limit=50');
-      const data = await response.json();
-      const teams = data.sports[0].leagues[0].teams.map((t: any) => ({
-        id: t.team.id,
-        name: t.team.displayName,
-        abbreviation: t.team.abbreviation,
-        logo: t.team.logos?.[0]?.href || '',
-        color: t.team.color || '000000',
-      }));
-      res.json(teams);
-    } catch (e) {
-      res.status(500).json({ message: "Failed to fetch NBA teams" });
-    }
-  });
+      // 1. Buscar os dados do time
+      const teamRes = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${req.params.id}`);
+      if (!teamRes.ok) return res.status(404).json({ message: "Team not found" });
+      const teamData = await teamRes.json();
 
-  app.get(api.nbaTeams.get.path, async (req, res) => {
-    try {
-      const response = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${req.params.id}`);
-      if (!response.ok) return res.status(404).json({ message: "Team not found" });
-      const data = await response.json();
-      const team = data.team;
-      const stats = team.record?.items?.[0]?.stats || [];
-      
+      // 2. Buscar o roster (elenco) para pegar as métricas dos jogadores
+      const rosterRes = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${req.params.id}/roster`);
+      const rosterData = await rosterRes.json();
+
+      // Achatar a lista de jogadores (ofensivos, defensivos, etc)
+      const players = rosterData.athletes.flatMap((category: any) => category.items);
+
+      // MOCK: Valores da liga (Idealmente, você buscaria isso da API e faria um cache diário no seu banco SQLite)
+      const LEAGUE_PRIORS = {
+        points: 11.5,
+        assists: 2.5,
+        rebounds: 4.0
+      };
+
+      // 3. Processar e Limpar os Dados dos Jogadores
+      const filteredRoster = players.map((player: any) => {
+        // Procurando estatísticas específicas na bagunça da API da ESPN
+        const getStat = (name: string) => 
+          parseFloat(player.stats?.find((s: any) => s.name === name)?.value || "0");
+
+        const gamesPlayed = getStat('gamesPlayed');
+        const rawPpg = getStat('pointsPerGame');
+        const rawApg = getStat('assistsPerGame');
+
+        // 4. Aplicando o Filtro Bayesiano
+        const bayesianPpg = calculateBayesianEstimate(rawPpg, LEAGUE_PRIORS.points, gamesPlayed, 15);
+        const bayesianApg = calculateBayesianEstimate(rawApg, LEAGUE_PRIORS.assists, gamesPlayed, 10);
+
+        return {
+          id: player.id,
+          name: player.fullName,
+          position: player.position?.abbreviation,
+          gamesPlayed,
+          metrics: {
+            points: {
+              raw: rawPpg,
+              bayesianValue: Number(bayesianPpg.toFixed(1)),
+              // Indicador de "Sorte/Azar" ou "Super-performance"
+              variance: Number((rawPpg - bayesianPpg).toFixed(1)) 
+            },
+            assists: {
+              raw: rawApg,
+              bayesianValue: Number(bayesianApg.toFixed(1))
+            }
+          }
+        };
+      }).filter((p: any) => p.gamesPlayed > 0); // Filtra quem não jogou
+
+      // Ordenar pelos jogadores de maior impacto preditivo
+      filteredRoster.sort((a, b) => b.metrics.points.bayesianValue - a.metrics.points.bayesianValue);
+
       res.json({
-        id: team.id,
-        name: team.displayName,
-        logo: team.logos?.[0]?.href || '',
-        color: team.color || '000000',
-        stats: stats.map((s: any) => ({
-          name: s.name,
-          value: s.value,
-          displayValue: s.displayValue || String(s.value)
-        }))
+        team: {
+          id: teamData.team.id,
+          name: teamData.team.displayName,
+          color: teamData.team.color,
+        },
+        // Retorna apenas o Top 5 (Starting Five / Principais peças) para o Card do Dashboard
+        corePlayers: filteredRoster.slice(0, 5) 
       });
+
     } catch (e) {
-      res.status(500).json({ message: "Failed to fetch team details" });
+      console.error(e);
+      res.status(500).json({ message: "Failed to fetch advanced metrics" });
     }
   });
 
