@@ -50,7 +50,45 @@ export async function registerRoutes(
 
       const team = data.team;
 
-      const stats = team.record?.items?.[0]?.stats || [];
+      // Collect all stats from all record items
+      const allStats = new Map<string, any>();
+      
+      if (team.record?.items) {
+        team.record.items.forEach((item: any) => {
+          const label = item.summary || item.type?.name || "Unknown";
+          item.stats?.forEach((s: any) => {
+            const key = `${s.name}_${label}`;
+            allStats.set(key, {
+              name: s.name,
+              category: label,
+              value: s.value,
+              displayValue: s.displayValue || String(s.value),
+            });
+          });
+        });
+      }
+
+      // Format stats with 3 decimal places for numbers
+      const formattedStats = Array.from(allStats.values()).map((s: any) => {
+        let formattedValue = s.displayValue;
+        const numValue = Number(s.value);
+        
+        if (!isNaN(numValue) && typeof s.value === 'number') {
+          // Check if it's a decimal number
+          if (s.value % 1 !== 0) {
+            formattedValue = numValue.toFixed(3);
+          } else {
+            formattedValue = String(s.value);
+          }
+        }
+
+        return {
+          name: s.name,
+          category: s.category,
+          value: s.value,
+          displayValue: formattedValue,
+        };
+      });
 
       res.json({
         id: team.id,
@@ -61,13 +99,7 @@ export async function registerRoutes(
 
         color: team.color || "000000",
 
-        stats: stats.map((s: any) => ({
-          name: s.name,
-
-          value: s.value,
-
-          displayValue: s.displayValue || String(s.value),
-        })),
+        stats: formattedStats,
       });
     } catch (e) {
       res.status(500).json({ message: "Failed to fetch team details" });
