@@ -1,38 +1,30 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import { selectedTeams, type InsertTeam, type Team } from "@shared/schema";
+import { eq } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getSelectedTeams(): Promise<Team[]>;
+  addTeam(team: InsertTeam): Promise<Team>;
+  removeTeam(id: number): Promise<void>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getSelectedTeams(): Promise<Team[]> {
+    return await db.select().from(selectedTeams);
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async addTeam(team: InsertTeam): Promise<Team> {
+    const [inserted] = await db.insert(selectedTeams).values(team).onConflictDoNothing().returning();
+    if (!inserted) {
+      const [existing] = await db.select().from(selectedTeams).where(eq(selectedTeams.teamId, team.teamId));
+      return existing;
+    }
+    return inserted;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async removeTeam(id: number): Promise<void> {
+    await db.delete(selectedTeams).where(eq(selectedTeams.id, id));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
