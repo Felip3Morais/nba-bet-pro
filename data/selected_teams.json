@@ -1,0 +1,16 @@
+[
+  {
+    "id": 1,
+    "teamId": 30,
+    "name": "Charlotte Hornets",
+    "logo": "https://a.espncdn.com/i/teamlogos/nba/500/cha.png",
+    "color": "008ca8"
+  },
+  {
+    "id": 2,
+    "teamId": 14,
+    "name": "Miami Heat",
+    "logo": "https://a.espncdn.com/i/teamlogos/nba/500/mia.png",
+    "color": "98002e"
+  }
+]
