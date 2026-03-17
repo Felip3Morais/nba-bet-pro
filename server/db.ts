@@ -1,10 +1,10 @@
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import Database from "better-sqlite3";
+import sqlite3 from "sqlite3";
+import { drizzle } from "drizzle-orm/sqlite3";
 import * as schema from "@shared/schema";
 import { sql } from "drizzle-orm";
 
-const sqlite = new Database("./data/app.db");
-sqlite.pragma("journal_mode = WAL");
+sqlite3.verbose();
+const sqlite = new sqlite3.Database("./data/app.db");
 
 export const db = drizzle(sqlite, { schema });
 

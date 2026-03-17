@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { insertTeamSchema, selectedTeams } from './schema';
+import { insertTeamSchema, teamSchema } from './schema';
 
 export const errorSchemas = {
   validation: z.object({ message: z.string(), field: z.string().optional() }),
@@ -33,6 +33,7 @@ export const api = {
           color: z.string(),
           stats: z.array(z.object({
             name: z.string(),
+            category: z.string().optional(),
             value: z.number().optional(),
             displayValue: z.string().optional()
           }))
@@ -46,7 +47,7 @@ export const api = {
       method: 'GET' as const,
       path: '/api/dashboard/teams' as const,
       responses: {
-        200: z.array(z.custom<typeof selectedTeams.$inferSelect>()),
+        200: z.array(teamSchema),
       }
     },
     add: {
@@ -54,7 +55,7 @@ export const api = {
       path: '/api/dashboard/teams' as const,
       input: insertTeamSchema,
       responses: {
-        201: z.custom<typeof selectedTeams.$inferSelect>(),
+        201: teamSchema,
         400: errorSchemas.validation,
       }
     },
@@ -63,6 +64,44 @@ export const api = {
       path: '/api/dashboard/teams/:id' as const,
       responses: {
         204: z.void(),
+        404: errorSchemas.notFound,
+      }
+    }
+  },
+  bets: {
+    nba: {
+      method: 'GET' as const,
+      path: '/api/bets/nba' as const,
+      responses: {
+        200: z.array(z.object({
+          id: z.string(),
+          homeTeam: z.string(),
+          awayTeam: z.string(),
+          startTime: z.string(),
+          market: z.string(),
+          oddsHome: z.string(),
+          oddsAway: z.string(),
+          source: z.string(),
+        })),
+      }
+    },
+    game: {
+      path: '/api/bets/nba/:id' as const,
+      method: 'GET' as const,
+      responses: {
+        200: z.object({
+          id: z.string(),
+          homeTeam: z.string(),
+          awayTeam: z.string(),
+          startTime: z.string(),
+          market: z.string(),
+          markets: z.array(z.object({
+            label: z.string(),
+            value: z.string(),
+            odds: z.string(),
+          })),
+          source: z.string(),
+        }),
         404: errorSchemas.notFound,
       }
     }
