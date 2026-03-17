@@ -47,8 +47,8 @@ export function TeamSearch() {
   };
 
   return (
-    <div className="relative w-full max-w-2xl mx-auto z-50" ref={containerRef}>
-      <div className="relative group">
+    <div className="relative w-full mx-auto z-50" ref={containerRef}>
+      <div className="relative group max-w-4xl mx-auto">
         <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-muted-foreground group-focus-within:text-white transition-colors">
           <Search className="h-5 w-5" />
         </div>

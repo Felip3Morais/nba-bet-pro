@@ -1,8 +1,9 @@
 import React from "react";
 import { motion } from "framer-motion";
-import { X, TrendingUp, TrendingDown, Activity, Trophy } from "lucide-react";
+import { X, TrendingUp, TrendingDown, Activity, Trophy, Filter } from "lucide-react";
 import { useTeamStats } from "../hooks/use-nba";
 import { useRemoveTeam } from "../hooks/use-dashboard";
+import { useStatisticalFilters } from "../hooks/use-statistical-filters";
 import type { Team } from "@shared/schema";
 
 interface TeamCardProps {
@@ -23,9 +24,30 @@ export function TeamCard({ team, index }: TeamCardProps) {
   // Convert color to a valid CSS hex (if not already prefixed)
   const hexColor = team.color.startsWith('#') ? team.color : `#${team.color}`;
 
-  // Filter for the most important stats to show in the grid
-  const keyStatsNames = ['wins', 'losses', 'avgPointsFor', 'avgPointsAgainst', 'differential'];
-  const displayStats = statsData?.stats?.filter(s => keyStatsNames.includes(s.name)) || [];
+  // Apply statistical filters to raw data
+  const filteredStatsData = useStatisticalFilters(statsData?.stats || []);
+
+  // Filter for the most important stats to show in the grid (only Overall category)
+  const keyStatsNames = ['wins', 'losses', 'winPercent', 'avgPointsFor', 'avgPointsAgainst', 'differential', 'gamesPlayed', 'pointsFor', 'pointsAgainst', 'streak', 'playoffSeed'];
+  const displayStats = filteredStatsData?.filter(s => {
+    const baseName = s.name.split(' (')[0]; // Extract base name without category
+    return keyStatsNames.includes(baseName) && s.category === 'Overall';
+  }) || [];
+
+  // Friendly names for stats
+  const friendlyNames: { [key: string]: string } = {
+    wins: 'Vitórias',
+    losses: 'Derrotas',
+    winPercent: 'Aproveitamento',
+    avgPointsFor: 'Pontos Marcados (Média)',
+    avgPointsAgainst: 'Pontos Sofridos (Média)',
+    differential: 'Diferença de Pontos',
+    gamesPlayed: 'Jogos Disputados',
+    pointsFor: 'Pontos Marcados (Total)',
+    pointsAgainst: 'Pontos Sofridos (Total)',
+    streak: 'Sequência Atual',
+    playoffSeed: 'Posição nos Playoffs',
+  };
 
   return (
     <motion.div
@@ -89,23 +111,57 @@ export function TeamCard({ team, index }: TeamCardProps) {
           ) : (
             <div className="grid grid-cols-2 gap-3">
               {displayStats.map((stat, i) => {
-                const isPositive = stat.name === 'wins' || (stat.name === 'differential' && (stat.value || 0) > 0);
-                const isNegative = stat.name === 'losses' || (stat.name === 'differential' && (stat.value || 0) < 0);
+                const baseName = stat.name.split(' (')[0];
+                
+                // Enhanced color coding based on statistical analysis
+                let isPositive = false;
+                let isNegative = false;
+                let isSignificant = false;
+
+                if (stat.filtered) {
+                  switch (stat.filterType) {
+                    case 'bayesian':
+                      isPositive = (stat.value || 0) > 0.5;
+                      isNegative = (stat.value || 0) < 0.5;
+                      break;
+                    case 'trend':
+                      isPositive = stat.trend === 'positive' && stat.significant;
+                      isNegative = stat.trend === 'negative' && stat.significant;
+                      break;
+                    default:
+                      isPositive = ['wins', 'winPercent', 'avgPointsFor', 'differential', 'pointDifferential', 'gamesAhead', 'streak'].includes(baseName) && (stat.value || 0) > 0;
+                      isNegative = ['losses', 'avgPointsAgainst', 'gamesBehind'].includes(baseName) && (stat.value || 0) > 0;
+                  }
+                } else {
+                  isPositive = ['wins', 'winPercent', 'avgPointsFor', 'differential', 'pointDifferential', 'gamesAhead', 'streak'].includes(baseName) && (stat.value || 0) > 0;
+                  isNegative = ['losses', 'avgPointsAgainst', 'gamesBehind'].includes(baseName) && (stat.value || 0) > 0;
+                }
                 
                 let Icon = Activity;
-                if (stat.name === 'wins') Icon = Trophy;
-                else if (isPositive) Icon = TrendingUp;
-                else if (isNegative) Icon = TrendingDown;
+                if (stat.filtered && stat.filterType === 'trend' && stat.significant) {
+                  Icon = stat.trend === 'positive' ? TrendingUp : TrendingDown;
+                } else if (['wins', 'winPercent', 'streak'].includes(baseName)) {
+                  Icon = TrendingUp;
+                } else if (['losses', 'gamesBehind'].includes(baseName)) {
+                  Icon = TrendingDown;
+                } else if (['trophy', 'playoffSeed'].includes(baseName)) {
+                  Icon = Trophy;
+                }
 
                 return (
                   <div 
-                    key={`${stat.name}-${stat.category || i}`} 
-                    className="flex flex-col p-3 rounded-xl bg-black/40 border border-white/5"
+                    key={`${stat.name}-${i}`} 
+                    className="flex flex-col p-3 rounded-xl bg-black/40 border border-white/5 relative"
                   >
+                    {stat.filtered && (
+                      <div className="absolute -top-1 -right-1 w-2 h-2 bg-blue-500 rounded-full" title={`Filtro aplicado: ${stat.filterType}`}>
+                        <Filter className="w-2 h-2 text-white" />
+                      </div>
+                    )}
                     <div className="flex items-center gap-1.5 text-muted-foreground mb-1">
                       <Icon className={`w-3.5 h-3.5 ${isPositive ? 'text-emerald-400' : isNegative ? 'text-rose-400' : ''}`} />
                       <span className="text-xs uppercase tracking-wider font-semibold">
-                        {stat.name.replace(/([A-Z])/g, ' $1').trim()}
+                        {friendlyNames[baseName] || baseName.replace(/([A-Z])/g, ' $1').trim()}
                       </span>
                     </div>
                     <span className="text-xl font-display font-medium text-white">
